@@ -2,10 +2,14 @@ import { Link } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Scale, MessageSquare, TrendingUp, Users, Award } from 'lucide-react';
-import { mockArguments, mockCases } from '@/lib/mockData';
+import { Scale, MessageSquare, TrendingUp, Users, Award, ArrowLeft } from 'lucide-react';
+import { AddArgumentDialog } from '@/components/AddArgumentDialog';
+import { useAppStore } from '@/lib/store';
+import { toast } from 'sonner';
 
 export default function PublicSquare() {
+  const { cases, arguments: allArguments, addArgument } = useAppStore();
+
   const getStanceColor = (stance: string) => {
     switch (stance) {
       case 'support':
@@ -17,10 +21,14 @@ export default function PublicSquare() {
     }
   };
 
+  const avgQualityScore = allArguments.length > 0
+    ? (allArguments.reduce((sum, arg) => sum + arg.qualityScore, 0) / allArguments.length * 100).toFixed(0)
+    : '0';
+
   const stats = [
-    { label: 'Active Cases', value: mockCases.filter(c => c.status === 'deliberation').length, icon: MessageSquare },
-    { label: 'Total Arguments', value: mockArguments.length, icon: Users },
-    { label: 'Avg Quality Score', value: '78%', icon: Award },
+    { label: 'Active Cases', value: cases.filter(c => c.status === 'deliberation').length, icon: MessageSquare },
+    { label: 'Total Arguments', value: allArguments.length, icon: Users },
+    { label: 'Avg Quality Score', value: `${avgQualityScore}%`, icon: Award },
     { label: 'Participation Rate', value: '64%', icon: TrendingUp }
   ];
 
@@ -31,6 +39,7 @@ export default function PublicSquare() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-3">
+              <ArrowLeft className="h-5 w-5 text-slate-600" />
               <Scale className="h-8 w-8 text-slate-700" />
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">CIVIL MIND</h1>
@@ -109,7 +118,7 @@ export default function PublicSquare() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-2xl font-bold text-slate-900">Recent Arguments</h3>
-            <Button>
+            <Button onClick={() => toast.info('Please select a case to submit an argument')}>
               <MessageSquare className="h-4 w-4 mr-2" />
               Submit Argument
             </Button>
@@ -117,8 +126,8 @@ export default function PublicSquare() {
         </div>
 
         <div className="space-y-6">
-          {mockArguments.map((arg) => {
-            const relatedCase = mockCases.find(c => c.id === arg.caseId);
+          {allArguments.map((arg) => {
+            const relatedCase = cases.find(c => c.id === arg.caseId);
             return (
               <Card key={arg.id} className="hover:shadow-md transition-shadow">
                 <CardHeader>
@@ -177,6 +186,19 @@ export default function PublicSquare() {
           })}
         </div>
 
+        {allArguments.length === 0 && (
+          <Card className="p-16 text-center border-2 shadow-lg bg-white/80 backdrop-blur-sm">
+            <MessageSquare className="h-20 w-20 text-slate-300 mx-auto mb-6" />
+            <h3 className="text-2xl font-bold text-slate-900 mb-3">No Arguments Yet</h3>
+            <p className="text-slate-600 mb-8 text-lg">
+              Be the first to contribute to evidence-based policy discussions.
+            </p>
+            <Link to="/cases">
+              <Button size="lg">Browse Cases</Button>
+            </Link>
+          </Card>
+        )}
+
         {/* Call to Action */}
         <Card className="mt-12 bg-gradient-to-r from-blue-50 to-purple-50 border-2">
           <CardContent className="py-12 text-center">
@@ -191,7 +213,9 @@ export default function PublicSquare() {
               <Link to="/cases">
                 <Button size="lg">Browse Cases</Button>
               </Link>
-              <Button size="lg" variant="outline">Learn Guidelines</Button>
+              <Button size="lg" variant="outline" onClick={() => toast.info('Guidelines feature coming soon')}>
+                Learn Guidelines
+              </Button>
             </div>
           </CardContent>
         </Card>

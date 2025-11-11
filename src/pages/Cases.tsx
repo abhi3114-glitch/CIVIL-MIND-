@@ -2,19 +2,20 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Scale, Plus, Search, Filter, FileText, CheckCircle, Clock, MessageSquare, ArrowLeft } from 'lucide-react';
-import { mockCases } from '@/lib/mockData';
+import { Scale, Search, Filter, FileText, CheckCircle, Clock, MessageSquare, ArrowLeft } from 'lucide-react';
+import { AddCaseDialog } from '@/components/AddCaseDialog';
+import { useAppStore } from '@/lib/store';
 import type { CaseKind, CaseStatus } from '@/lib/types';
 
 export default function Cases() {
+  const { cases, addCase } = useAppStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterKind, setFilterKind] = useState<CaseKind | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<CaseStatus | 'all'>('all');
 
-  const filteredCases = mockCases.filter(caseItem => {
+  const filteredCases = cases.filter(caseItem => {
     const matchesSearch = caseItem.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          caseItem.description.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesKind = filterKind === 'all' || caseItem.kind === filterKind;
@@ -66,10 +67,7 @@ export default function Cases() {
                 <p className="text-xs text-slate-600 font-medium">Case Management</p>
               </div>
             </Link>
-            <Button className="shadow-md hover:shadow-lg transition-all">
-              <Plus className="h-4 w-4 mr-2" />
-              New Case
-            </Button>
+            <AddCaseDialog onAddCase={addCase} />
           </div>
         </div>
       </header>
@@ -188,10 +186,7 @@ export default function Cases() {
             <p className="text-slate-600 mb-8 text-lg">
               Try adjusting your search or filters, or create a new case.
             </p>
-            <Button size="lg" className="shadow-md hover:shadow-lg">
-              <Plus className="h-4 w-4 mr-2" />
-              Create New Case
-            </Button>
+            <AddCaseDialog onAddCase={addCase} />
           </Card>
         )}
       </div>

@@ -3,10 +3,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Scale, Shield, AlertTriangle, TrendingUp, Upload, FileText } from 'lucide-react';
-import { mockAuditSignals } from '@/lib/mockData';
+import { Scale, Shield, AlertTriangle, TrendingUp, FileText, ArrowLeft } from 'lucide-react';
+import { UploadDataDialog } from '@/components/UploadDataDialog';
+import { useAppStore } from '@/lib/store';
+import { toast } from 'sonner';
 
 export default function AuditDashboard() {
+  const { auditSignals, addAuditSignals } = useAppStore();
+
   const getSeverityColor = (severity: number) => {
     if (severity >= 4) return 'bg-red-100 text-red-800 border-red-300';
     if (severity >= 3) return 'bg-orange-100 text-orange-800 border-orange-300';
@@ -22,11 +26,40 @@ export default function AuditDashboard() {
   };
 
   const stats = [
-    { label: 'Total Signals', value: mockAuditSignals.length, color: 'text-blue-600' },
-    { label: 'Critical', value: mockAuditSignals.filter(s => s.severity >= 4).length, color: 'text-red-600' },
-    { label: 'High Priority', value: mockAuditSignals.filter(s => s.severity === 3).length, color: 'text-orange-600' },
-    { label: 'Under Review', value: mockAuditSignals.filter(s => s.severity <= 2).length, color: 'text-yellow-600' }
+    { label: 'Total Signals', value: auditSignals.length, color: 'text-blue-600' },
+    { label: 'Critical', value: auditSignals.filter(s => s.severity >= 4).length, color: 'text-red-600' },
+    { label: 'High Priority', value: auditSignals.filter(s => s.severity === 3).length, color: 'text-orange-600' },
+    { label: 'Under Review', value: auditSignals.filter(s => s.severity <= 2).length, color: 'text-yellow-600' }
   ];
+
+  const handleExportReport = () => {
+    const reportData = auditSignals.map(signal => ({
+      Signal: signal.signal,
+      Severity: getSeverityLabel(signal.severity),
+      Description: signal.details.description,
+      Evidence: signal.details.evidence.join('; '),
+      Recommendation: signal.details.recommendation,
+      Dataset: signal.datasetRef,
+      Date: new Date(signal.createdAt).toLocaleDateString()
+    }));
+
+    const csv = [
+      Object.keys(reportData[0]).join(','),
+      ...reportData.map(row => Object.values(row).map(v => `"${v}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-report-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+
+    toast.success('Report Exported', {
+      description: 'Audit report has been downloaded as CSV'
+    });
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100">
@@ -35,16 +68,14 @@ export default function AuditDashboard() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-3">
+              <ArrowLeft className="h-5 w-5 text-slate-600" />
               <Scale className="h-8 w-8 text-slate-700" />
               <div>
                 <h1 className="text-2xl font-bold text-slate-900">CIVIL MIND</h1>
                 <p className="text-xs text-slate-600">Anti-Corruption Auditor</p>
               </div>
             </Link>
-            <Button>
-              <Upload className="h-4 w-4 mr-2" />
-              Upload Data
-            </Button>
+            <UploadDataDialog onUploadData={addAuditSignals} />
           </div>
         </div>
       </header>
@@ -117,7 +148,7 @@ export default function AuditDashboard() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-2xl font-bold text-slate-900">Active Signals</h3>
-            <Button variant="outline">
+            <Button variant="outline" onClick={handleExportReport} disabled={auditSignals.length === 0}>
               <FileText className="h-4 w-4 mr-2" />
               Export Report
             </Button>
@@ -125,7 +156,7 @@ export default function AuditDashboard() {
         </div>
 
         <div className="space-y-6">
-          {mockAuditSignals.sort((a, b) => b.severity - a.severity).map((signal) => (
+          {auditSignals.sort((a, b) => b.severity - a.severity).map((signal) => (
             <Card key={signal.id} className="border-2 hover:shadow-lg transition-shadow">
               <CardHeader>
                 <div className="flex items-start justify-between gap-4">
@@ -175,10 +206,21 @@ export default function AuditDashboard() {
           ))}
         </div>
 
+        {auditSignals.length === 0 && (
+          <Card className="p-16 text-center border-2 shadow-lg bg-white/80 backdrop-blur-sm">
+            <Shield className="h-20 w-20 text-slate-300 mx-auto mb-6" />
+            <h3 className="text-2xl font-bold text-slate-900 mb-3">No Audit Signals</h3>
+            <p className="text-slate-600 mb-8 text-lg">
+              Upload procurement data to generate audit signals and detect potential issues.
+            </p>
+            <UploadDataDialog onUploadData={addAuditSignals} />
+          </Card>
+        )}
+
         {/* Upload Section */}
         <Card className="mt-12 bg-gradient-to-r from-slate-50 to-blue-50 border-2">
           <CardContent className="py-12 text-center">
-            <Upload className="h-16 w-16 text-slate-400 mx-auto mb-4" />
+            <Shield className="h-16 w-16 text-slate-400 mx-auto mb-4" />
             <h3 className="text-2xl font-bold text-slate-900 mb-2">
               Upload Procurement Data
             </h3>
@@ -187,11 +229,10 @@ export default function AuditDashboard() {
               for automated risk analysis and anomaly detection.
             </p>
             <div className="flex gap-4 justify-center">
-              <Button size="lg">
-                <Upload className="h-4 w-4 mr-2" />
-                Upload CSV
+              <UploadDataDialog onUploadData={addAuditSignals} />
+              <Button size="lg" variant="outline" onClick={() => toast.info('Guidelines feature coming soon')}>
+                View Guidelines
               </Button>
-              <Button size="lg" variant="outline">View Guidelines</Button>
             </div>
           </CardContent>
         </Card>

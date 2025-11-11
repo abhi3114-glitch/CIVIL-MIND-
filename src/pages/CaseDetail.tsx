@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -7,16 +8,24 @@ import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { 
   Scale, ArrowLeft, FileText, TrendingUp, MessageSquare, Gavel,
-  AlertTriangle, CheckCircle, Info, ExternalLink
+  AlertTriangle, CheckCircle, Info, ExternalLink, Loader2
 } from 'lucide-react';
-import { getCaseById, getAnalysisForCase, getScenariosForCase, getArgumentsForCase } from '@/lib/mockData';
+import { useAppStore } from '@/lib/store';
+import { AddArgumentDialog } from '@/components/AddArgumentDialog';
+import { analyzeConstitutionality, generatePolicyScenarios } from '@/lib/groq';
+import { getAnalysisForCase, getScenariosForCase } from '@/lib/mockData';
+import { toast } from 'sonner';
 
 export default function CaseDetail() {
   const { id } = useParams<{ id: string }>();
+  const { getCaseById, getArgumentsForCase, addArgument } = useAppStore();
   const caseItem = getCaseById(id || '');
-  const analysis = getAnalysisForCase(id || '');
-  const scenarios = getScenariosForCase(id || '');
   const caseArguments = getArgumentsForCase(id || '');
+  
+  const [analysis, setAnalysis] = useState(getAnalysisForCase(id || ''));
+  const [scenarios, setScenarios] = useState(getScenariosForCase(id || ''));
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isSimulating, setIsSimulating] = useState(false);
 
   if (!caseItem) {
     return (
@@ -35,6 +44,68 @@ export default function CaseDetail() {
       </div>
     );
   }
+
+  const handleRequestAnalysis = async () => {
+    setIsAnalyzing(true);
+    try {
+      const result = await analyzeConstitutionality(
+        caseItem.description,
+        caseItem.jurisdiction
+      );
+      
+      if (result.error) {
+        toast.error('Analysis Error', {
+          description: result.mockResponse 
+            ? 'Groq API key not configured. Please add your API key to .env file.' 
+            : result.error
+        });
+      } else {
+        const newAnalysis = {
+          id: `a_${Date.now()}`,
+          caseId: caseItem.id,
+          ...result,
+          createdAt: new Date().toISOString()
+        };
+        setAnalysis(newAnalysis);
+        toast.success('Analysis Complete', {
+          description: 'Constitutional analysis has been generated.'
+        });
+      }
+    } catch (error) {
+      toast.error('Failed to generate analysis');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleRunSimulation = async () => {
+    setIsSimulating(true);
+    try {
+      const result = await generatePolicyScenarios(
+        caseItem.description,
+        caseItem.jurisdiction
+      );
+      
+      if (result.error) {
+        toast.error('Simulation Error', {
+          description: result.mockResponse 
+            ? 'Groq API key not configured. Please add your API key to .env file.' 
+            : result.error
+        });
+      } else {
+        // Parse the scenarios from the result
+        const newScenarios = result.scenarios || [];
+        setScenarios(newScenarios);
+        toast.success('Simulation Complete', {
+          description: `Generated ${newScenarios.length} scenario(s)`
+        });
+      }
+    } catch (error) {
+      toast.error('Failed to run simulation');
+    } finally {
+      setIsSimulating(false);
+    }
+  };
 
   const getRiskColor = (level: string) => {
     switch (level) {
@@ -91,7 +162,7 @@ export default function CaseDetail() {
                   {caseItem.status}
                 </Badge>
               </div>
-              <Button variant="outline">
+              <Button variant="outline" onClick={() => toast.info('Decision workflow coming soon')}>
                 <Gavel className="h-4 w-4 mr-2" />
                 Request Decision
               </Button>
@@ -261,7 +332,16 @@ export default function CaseDetail() {
                   <p className="text-slate-600 mb-6">
                     Constitutional analysis has not been performed for this case yet.
                   </p>
-                  <Button>Request Analysis</Button>
+                  <Button onClick={handleRequestAnalysis} disabled={isAnalyzing}>
+                    {isAnalyzing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Analyzing...
+                      </>
+                    ) : (
+                      'Request Analysis'
+                    )}
+                  </Button>
                 </CardContent>
               </Card>
             )}
@@ -375,7 +455,16 @@ export default function CaseDetail() {
                   <p className="text-slate-600 mb-6">
                     Policy impact simulations have not been run for this case yet.
                   </p>
-                  <Button>Run Simulation</Button>
+                  <Button onClick={handleRunSimulation} disabled={isSimulating}>
+                    {isSimulating ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Simulating...
+                      </>
+                    ) : (
+                      'Run Simulation'
+                    )}
+                  </Button>
                 </CardContent>
               </Card>
             )}
@@ -387,10 +476,7 @@ export default function CaseDetail() {
               <>
                 <div className="flex items-center justify-between">
                   <h3 className="text-xl font-semibold">{caseArguments.length} Arguments</h3>
-                  <Button>
-                    <MessageSquare className="h-4 w-4 mr-2" />
-                    Add Argument
-                  </Button>
+                  <AddArgumentDialog caseId={caseItem.id} onAddArgument={addArgument} />
                 </div>
                 <div className="space-y-4">
                   {caseArguments.map((arg) => (
@@ -457,7 +543,7 @@ export default function CaseDetail() {
                   <p className="text-slate-600 mb-6">
                     Be the first to contribute to this deliberation.
                   </p>
-                  <Button>Add Argument</Button>
+                  <AddArgumentDialog caseId={caseItem.id} onAddArgument={addArgument} />
                 </CardContent>
               </Card>
             )}
@@ -472,7 +558,9 @@ export default function CaseDetail() {
                 <p className="text-slate-600 mb-6">
                   This case is currently under review. A decision will be published once deliberation is complete.
                 </p>
-                <Button variant="outline">Request Status Update</Button>
+                <Button variant="outline" onClick={() => toast.info('Status update feature coming soon')}>
+                  Request Status Update
+                </Button>
               </CardContent>
             </Card>
           </TabsContent>
